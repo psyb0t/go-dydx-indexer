@@ -2,6 +2,10 @@
 
 All notable changes per release. Versions follow [semver](https://semver.org).
 
+## v0.3.1, 2026-12-11
+
+- Raised the minimum Go version in `go.mod` and the development image from 1.26.11 to 1.26.12, which fixes the `net/http` vulnerabilities GO-2026-7052, GO-2026-7051 and GO-2026-7049 found by govulncheck. The agent skill setup reference states the new version.
+
 ## v0.3.0, 2026-11-24
 
 - Changed `(*Client).GetDepositPolicy`, `(*ClientWithResponses).GetDepositPolicyWithResponse`, their `ClientInterface` and `ClientWithResponsesInterface` methods, and `NewGetDepositPolicyRequest`: they now take a `*GetDepositPolicyParams` argument before the request editors. Existing callers must pass it, or `nil`.
