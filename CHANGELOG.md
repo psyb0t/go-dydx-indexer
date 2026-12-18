@@ -2,6 +2,16 @@
 
 All notable changes per release. Versions follow [semver](https://semver.org).
 
+## v0.3.2, 2026-12-18
+
+- Added the Turnkey email OTP endpoints `POST /turnkey/otp/init`, `POST /turnkey/otp/verify` and `POST /turnkey/otp/login`.
+- Added the client methods `(*Client).InitOtp`, `InitOtpWithBody`, `VerifyOtp`, `VerifyOtpWithBody`, `OtpLogin` and `OtpLoginWithBody`, with the matching `ClientInterface` methods.
+- Added the `(*ClientWithResponses)` methods `InitOtpWithResponse`, `InitOtpWithBodyWithResponse`, `VerifyOtpWithResponse`, `VerifyOtpWithBodyWithResponse`, `OtpLoginWithResponse` and `OtpLoginWithBodyWithResponse`, with the matching `ClientWithResponsesInterface` methods.
+- Added the request builders `NewInitOtpRequest`, `NewVerifyOtpRequest`, `NewOtpLoginRequest` and their `WithBody` variants, the parsers `ParseInitOtpResponse`, `ParseVerifyOtpResponse` and `ParseOtpLoginResponse`, and the response types `InitOtpResponse`, `VerifyOtpResponse` and `OtpLoginResponse`.
+- Added the model types `TurnkeyOtpInitRequest`, `TurnkeyOtpInitResponse`, `TurnkeyOtpVerifyRequest`, `TurnkeyOtpVerifyResponse`, `TurnkeyOtpLoginRequest`, `TurnkeyOtpLoginResponse` and `TurnkeyClientSignature`, plus the `TurnkeyClientSignatureScheme` enum with `TurnkeyClientSignatureSchemeCLIENTSIGNATURESCHEMEAPIP256`.
+- Added the body aliases `InitOtpJSONRequestBody`, `VerifyOtpJSONRequestBody` and `OtpLoginJSONRequestBody`.
+- Types that implement `ClientInterface` or `ClientWithResponsesInterface`, such as mocks, need the new methods to keep compiling.
+
 ## v0.3.1, 2026-12-11
 
 - Raised the minimum Go version in `go.mod` and the development image from 1.26.11 to 1.26.12, which fixes the `net/http` vulnerabilities GO-2026-7052, GO-2026-7051 and GO-2026-7049 found by govulncheck. The agent skill setup reference states the new version.

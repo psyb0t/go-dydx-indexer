@@ -619,6 +619,21 @@ func (e TransferType) Valid() bool {
 	}
 }
 
+// Defines values for TurnkeyClientSignatureScheme.
+const (
+	TurnkeyClientSignatureSchemeCLIENTSIGNATURESCHEMEAPIP256 TurnkeyClientSignatureScheme = "CLIENT_SIGNATURE_SCHEME_API_P256"
+)
+
+// Valid indicates whether the value is a known member of the TurnkeyClientSignatureScheme enum.
+func (e TurnkeyClientSignatureScheme) Valid() bool {
+	switch e {
+	case TurnkeyClientSignatureSchemeCLIENTSIGNATURESCHEMEAPIP256:
+		return true
+	default:
+		return false
+	}
+}
+
 // APIOrderStatus defines model for APIOrderStatus.
 type APIOrderStatus struct {
 	union json.RawMessage
@@ -1360,6 +1375,65 @@ type TurnkeyAuthResponse struct {
 	UserId         *string `json:"userId,omitempty"`
 }
 
+// TurnkeyClientSignature defines model for TurnkeyClientSignature.
+type TurnkeyClientSignature struct {
+	Message   string                       `json:"message"`
+	PublicKey string                       `json:"publicKey"`
+	Scheme    TurnkeyClientSignatureScheme `json:"scheme"`
+	Signature string                       `json:"signature"`
+}
+
+// TurnkeyClientSignatureScheme defines model for TurnkeyClientSignatureScheme.
+type TurnkeyClientSignatureScheme string
+
+// TurnkeyOtpInitRequest defines model for TurnkeyOtpInitRequest.
+type TurnkeyOtpInitRequest struct {
+	// UserEmail User's email address to send the OTP code to
+	UserEmail string `json:"userEmail"`
+}
+
+// TurnkeyOtpInitResponse defines model for TurnkeyOtpInitResponse.
+type TurnkeyOtpInitResponse struct {
+	OtpEncryptionTargetBundle string `json:"otpEncryptionTargetBundle"`
+	OtpId                     string `json:"otpId"`
+}
+
+// TurnkeyOtpLoginRequest defines model for TurnkeyOtpLoginRequest.
+type TurnkeyOtpLoginRequest struct {
+	ClientSignature TurnkeyClientSignature `json:"clientSignature"`
+
+	// PublicKey Session P-256 public key to register on the user's Turnkey session
+	PublicKey             string                  `json:"publicKey"`
+	SignupClientSignature *TurnkeyClientSignature `json:"signupClientSignature,omitempty"`
+
+	// VerificationToken Enclave-issued verification token returned by POST /turnkey/otp/verify
+	VerificationToken string `json:"verificationToken"`
+}
+
+// TurnkeyOtpLoginResponse defines model for TurnkeyOtpLoginResponse.
+type TurnkeyOtpLoginResponse struct {
+	DydxAddress    string `json:"dydxAddress"`
+	OrganizationId string `json:"organizationId"`
+	Salt           string `json:"salt"`
+	Session        string `json:"session"`
+}
+
+// TurnkeyOtpVerifyRequest defines model for TurnkeyOtpVerifyRequest.
+type TurnkeyOtpVerifyRequest struct {
+	// EncryptedOtpBundle Client-encrypted bundle containing the OTP code and client public key
+	EncryptedOtpBundle string `json:"encryptedOtpBundle"`
+
+	// OtpId OTP flow ID returned by POST /turnkey/otp/init
+	OtpId string `json:"otpId"`
+}
+
+// TurnkeyOtpVerifyResponse defines model for TurnkeyOtpVerifyResponse.
+type TurnkeyOtpVerifyResponse struct {
+	Email             string `json:"email"`
+	UserExists        bool   `json:"userExists"`
+	VerificationToken string `json:"verificationToken"`
+}
+
 // VaultHistoricalPnl defines model for VaultHistoricalPnl.
 type VaultHistoricalPnl struct {
 	HistoricalPnl []PnlTicksResponseObject `json:"historicalPnl"`
@@ -1721,6 +1795,15 @@ type AppleLoginRedirectJSONRequestBody = AppleLoginRedirectRequest
 // SubmitDepositPolicyJSONRequestBody defines body for SubmitDepositPolicy for application/json ContentType.
 type SubmitDepositPolicyJSONRequestBody = SubmitDepositPolicyRequest
 
+// InitOtpJSONRequestBody defines body for InitOtp for application/json ContentType.
+type InitOtpJSONRequestBody = TurnkeyOtpInitRequest
+
+// OtpLoginJSONRequestBody defines body for OtpLogin for application/json ContentType.
+type OtpLoginJSONRequestBody = TurnkeyOtpLoginRequest
+
+// VerifyOtpJSONRequestBody defines body for VerifyOtp for application/json ContentType.
+type VerifyOtpJSONRequestBody = TurnkeyOtpVerifyRequest
+
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = SignInRequest
 
@@ -2075,6 +2158,48 @@ type ClientInterface interface {
 	// Both permit bridging to `injectiveAddress` and nowhere else. Deposits arrive there once
 	// they are approved, and the user sends them on to dYdX from it.
 	GetDepositPolicy(ctx context.Context, dydxAddress string, params *GetDepositPolicyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// InitOtpWithBody performs a POST /turnkey/otp/init (the `InitOtp` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Initiates an encrypted email OTP flow (ACTIVITY_TYPE_INIT_OTP_V3).
+	// Returns otpId and otpEncryptionTargetBundle for client-side HPKE encryption of the OTP code.
+	InitOtpWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// InitOtp performs a POST /turnkey/otp/init (the `InitOtp` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Initiates an encrypted email OTP flow (ACTIVITY_TYPE_INIT_OTP_V3).
+	// Returns otpId and otpEncryptionTargetBundle for client-side HPKE encryption of the OTP code.
+	InitOtp(ctx context.Context, body InitOtpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OtpLoginWithBody performs a POST /turnkey/otp/login (the `OtpLogin` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Completes encrypted email OTP login (ACTIVITY_TYPE_OTP_LOGIN_V2), creating a new
+	// sub-organization first (ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8) if the user is new.
+	OtpLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OtpLogin performs a POST /turnkey/otp/login (the `OtpLogin` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Completes encrypted email OTP login (ACTIVITY_TYPE_OTP_LOGIN_V2), creating a new
+	// sub-organization first (ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8) if the user is new.
+	OtpLogin(ctx context.Context, body OtpLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// VerifyOtpWithBody performs a POST /turnkey/otp/verify (the `VerifyOtp` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Verifies a client-encrypted OTP bundle (ACTIVITY_TYPE_VERIFY_OTP_V2).
+	// Returns the enclave-issued verificationToken and whether an account already exists.
+	VerifyOtpWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// VerifyOtp performs a POST /turnkey/otp/verify (the `VerifyOtp` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Verifies a client-encrypted OTP bundle (ACTIVITY_TYPE_VERIFY_OTP_V2).
+	// Returns the enclave-issued verificationToken and whether an account already exists.
+	VerifyOtp(ctx context.Context, body VerifyOtpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SignInWithBody performs a POST /turnkey/signin (the `SignIn` operationId) request,
 	// with any type of body and a specified content type.
@@ -2835,6 +2960,108 @@ func (c *Client) SubmitDepositPolicy(ctx context.Context, body SubmitDepositPoli
 // they are approved, and the user sends them on to dYdX from it.
 func (c *Client) GetDepositPolicy(ctx context.Context, dydxAddress string, params *GetDepositPolicyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetDepositPolicyRequest(c.Server, dydxAddress, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// InitOtpWithBody performs a POST /turnkey/otp/init (the `InitOtp` operationId) request,
+// with any type of body and a specified content type.
+//
+// Initiates an encrypted email OTP flow (ACTIVITY_TYPE_INIT_OTP_V3).
+// Returns otpId and otpEncryptionTargetBundle for client-side HPKE encryption of the OTP code.
+func (c *Client) InitOtpWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewInitOtpRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// InitOtp performs a POST /turnkey/otp/init (the `InitOtp` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Initiates an encrypted email OTP flow (ACTIVITY_TYPE_INIT_OTP_V3).
+// Returns otpId and otpEncryptionTargetBundle for client-side HPKE encryption of the OTP code.
+func (c *Client) InitOtp(ctx context.Context, body InitOtpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewInitOtpRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OtpLoginWithBody performs a POST /turnkey/otp/login (the `OtpLogin` operationId) request,
+// with any type of body and a specified content type.
+//
+// Completes encrypted email OTP login (ACTIVITY_TYPE_OTP_LOGIN_V2), creating a new
+// sub-organization first (ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8) if the user is new.
+func (c *Client) OtpLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOtpLoginRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OtpLogin performs a POST /turnkey/otp/login (the `OtpLogin` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Completes encrypted email OTP login (ACTIVITY_TYPE_OTP_LOGIN_V2), creating a new
+// sub-organization first (ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8) if the user is new.
+func (c *Client) OtpLogin(ctx context.Context, body OtpLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOtpLoginRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// VerifyOtpWithBody performs a POST /turnkey/otp/verify (the `VerifyOtp` operationId) request,
+// with any type of body and a specified content type.
+//
+// Verifies a client-encrypted OTP bundle (ACTIVITY_TYPE_VERIFY_OTP_V2).
+// Returns the enclave-issued verificationToken and whether an account already exists.
+func (c *Client) VerifyOtpWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewVerifyOtpRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// VerifyOtp performs a POST /turnkey/otp/verify (the `VerifyOtp` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Verifies a client-encrypted OTP bundle (ACTIVITY_TYPE_VERIFY_OTP_V2).
+// Returns the enclave-issued verificationToken and whether an account already exists.
+func (c *Client) VerifyOtp(ctx context.Context, body VerifyOtpJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewVerifyOtpRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6699,6 +6926,126 @@ func NewGetDepositPolicyRequest(server string, dydxAddress string, params *GetDe
 	return req, nil
 }
 
+// NewInitOtpRequest calls the generic InitOtp builder with application/json body
+func NewInitOtpRequest(server string, body InitOtpJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewInitOtpRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewInitOtpRequestWithBody constructs an http.Request for the InitOtp method, with any body, and a specified content type
+func NewInitOtpRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/turnkey/otp/init")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOtpLoginRequest calls the generic OtpLogin builder with application/json body
+func NewOtpLoginRequest(server string, body OtpLoginJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOtpLoginRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOtpLoginRequestWithBody constructs an http.Request for the OtpLogin method, with any body, and a specified content type
+func NewOtpLoginRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/turnkey/otp/login")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewVerifyOtpRequest calls the generic VerifyOtp builder with application/json body
+func NewVerifyOtpRequest(server string, body VerifyOtpJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewVerifyOtpRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewVerifyOtpRequestWithBody constructs an http.Request for the VerifyOtp method, with any body, and a specified content type
+func NewVerifyOtpRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/turnkey/otp/verify")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewSignInRequest calls the generic SignIn builder with application/json body
 func NewSignInRequest(server string, body SignInJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -7264,6 +7611,54 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetDepositPolicyWithResponse(ctx context.Context, dydxAddress string, params *GetDepositPolicyParams, reqEditors ...RequestEditorFn) (*GetDepositPolicyResponse, error)
+
+	// InitOtpWithBodyWithResponse performs a POST /turnkey/otp/init (the `InitOtp` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Initiates an encrypted email OTP flow (ACTIVITY_TYPE_INIT_OTP_V3).
+	// Returns otpId and otpEncryptionTargetBundle for client-side HPKE encryption of the OTP code.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	InitOtpWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InitOtpResponse, error)
+
+	// InitOtpWithResponse performs a POST /turnkey/otp/init (the `InitOtp` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Initiates an encrypted email OTP flow (ACTIVITY_TYPE_INIT_OTP_V3).
+	// Returns otpId and otpEncryptionTargetBundle for client-side HPKE encryption of the OTP code.
+	InitOtpWithResponse(ctx context.Context, body InitOtpJSONRequestBody, reqEditors ...RequestEditorFn) (*InitOtpResponse, error)
+
+	// OtpLoginWithBodyWithResponse performs a POST /turnkey/otp/login (the `OtpLogin` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Completes encrypted email OTP login (ACTIVITY_TYPE_OTP_LOGIN_V2), creating a new
+	// sub-organization first (ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8) if the user is new.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	OtpLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OtpLoginResponse, error)
+
+	// OtpLoginWithResponse performs a POST /turnkey/otp/login (the `OtpLogin` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Completes encrypted email OTP login (ACTIVITY_TYPE_OTP_LOGIN_V2), creating a new
+	// sub-organization first (ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8) if the user is new.
+	OtpLoginWithResponse(ctx context.Context, body OtpLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*OtpLoginResponse, error)
+
+	// VerifyOtpWithBodyWithResponse performs a POST /turnkey/otp/verify (the `VerifyOtp` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Verifies a client-encrypted OTP bundle (ACTIVITY_TYPE_VERIFY_OTP_V2).
+	// Returns the enclave-issued verificationToken and whether an account already exists.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	VerifyOtpWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*VerifyOtpResponse, error)
+
+	// VerifyOtpWithResponse performs a POST /turnkey/otp/verify (the `VerifyOtp` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Verifies a client-encrypted OTP bundle (ACTIVITY_TYPE_VERIFY_OTP_V2).
+	// Returns the enclave-issued verificationToken and whether an account already exists.
+	VerifyOtpWithResponse(ctx context.Context, body VerifyOtpJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyOtpResponse, error)
 
 	// SignInWithBodyWithResponse performs a POST /turnkey/signin (the `SignIn` operationId) request,
 	// with any type of body and a specified content type.
@@ -9224,6 +9619,129 @@ func (r GetDepositPolicyResponse) ContentType() string {
 	return ""
 }
 
+type InitOtpResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TurnkeyOtpInitResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r InitOtpResponse) GetJSON200() *TurnkeyOtpInitResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r InitOtpResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r InitOtpResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r InitOtpResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r InitOtpResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OtpLoginResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TurnkeyOtpLoginResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OtpLoginResponse) GetJSON200() *TurnkeyOtpLoginResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r OtpLoginResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OtpLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OtpLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OtpLoginResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type VerifyOtpResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TurnkeyOtpVerifyResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r VerifyOtpResponse) GetJSON200() *TurnkeyOtpVerifyResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r VerifyOtpResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r VerifyOtpResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r VerifyOtpResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r VerifyOtpResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SignInResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10050,6 +10568,90 @@ func (c *ClientWithResponses) GetDepositPolicyWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetDepositPolicyResponse(rsp)
+}
+
+// InitOtpWithBodyWithResponse performs a POST /turnkey/otp/init (the `InitOtp` operationId) request,
+// with any type of body and a specified content type.
+//
+// Initiates an encrypted email OTP flow (ACTIVITY_TYPE_INIT_OTP_V3).
+// Returns otpId and otpEncryptionTargetBundle for client-side HPKE encryption of the OTP code.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) InitOtpWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InitOtpResponse, error) {
+	rsp, err := c.InitOtpWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseInitOtpResponse(rsp)
+}
+
+// InitOtpWithResponse performs a POST /turnkey/otp/init (the `InitOtp` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Initiates an encrypted email OTP flow (ACTIVITY_TYPE_INIT_OTP_V3).
+// Returns otpId and otpEncryptionTargetBundle for client-side HPKE encryption of the OTP code.
+func (c *ClientWithResponses) InitOtpWithResponse(ctx context.Context, body InitOtpJSONRequestBody, reqEditors ...RequestEditorFn) (*InitOtpResponse, error) {
+	rsp, err := c.InitOtp(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseInitOtpResponse(rsp)
+}
+
+// OtpLoginWithBodyWithResponse performs a POST /turnkey/otp/login (the `OtpLogin` operationId) request,
+// with any type of body and a specified content type.
+//
+// Completes encrypted email OTP login (ACTIVITY_TYPE_OTP_LOGIN_V2), creating a new
+// sub-organization first (ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8) if the user is new.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) OtpLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OtpLoginResponse, error) {
+	rsp, err := c.OtpLoginWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOtpLoginResponse(rsp)
+}
+
+// OtpLoginWithResponse performs a POST /turnkey/otp/login (the `OtpLogin` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Completes encrypted email OTP login (ACTIVITY_TYPE_OTP_LOGIN_V2), creating a new
+// sub-organization first (ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8) if the user is new.
+func (c *ClientWithResponses) OtpLoginWithResponse(ctx context.Context, body OtpLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*OtpLoginResponse, error) {
+	rsp, err := c.OtpLogin(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOtpLoginResponse(rsp)
+}
+
+// VerifyOtpWithBodyWithResponse performs a POST /turnkey/otp/verify (the `VerifyOtp` operationId) request,
+// with any type of body and a specified content type.
+//
+// Verifies a client-encrypted OTP bundle (ACTIVITY_TYPE_VERIFY_OTP_V2).
+// Returns the enclave-issued verificationToken and whether an account already exists.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) VerifyOtpWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*VerifyOtpResponse, error) {
+	rsp, err := c.VerifyOtpWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseVerifyOtpResponse(rsp)
+}
+
+// VerifyOtpWithResponse performs a POST /turnkey/otp/verify (the `VerifyOtp` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Verifies a client-encrypted OTP bundle (ACTIVITY_TYPE_VERIFY_OTP_V2).
+// Returns the enclave-issued verificationToken and whether an account already exists.
+func (c *ClientWithResponses) VerifyOtpWithResponse(ctx context.Context, body VerifyOtpJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyOtpResponse, error) {
+	rsp, err := c.VerifyOtp(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseVerifyOtpResponse(rsp)
 }
 
 // SignInWithBodyWithResponse performs a POST /turnkey/signin (the `SignIn` operationId) request,
@@ -11331,6 +11933,84 @@ func ParseGetDepositPolicyResponse(rsp *http.Response) (*GetDepositPolicyRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest DepositPolicyResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseInitOtpResponse parses an HTTP response from a InitOtpWithResponse call
+func ParseInitOtpResponse(rsp *http.Response) (*InitOtpResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &InitOtpResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TurnkeyOtpInitResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOtpLoginResponse parses an HTTP response from a OtpLoginWithResponse call
+func ParseOtpLoginResponse(rsp *http.Response) (*OtpLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OtpLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TurnkeyOtpLoginResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseVerifyOtpResponse parses an HTTP response from a VerifyOtpWithResponse call
+func ParseVerifyOtpResponse(rsp *http.Response) (*VerifyOtpResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &VerifyOtpResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TurnkeyOtpVerifyResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
