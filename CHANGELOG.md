@@ -2,6 +2,11 @@
 
 All notable changes per release. Versions follow [semver](https://semver.org).
 
+## v0.3.3, 2026-12-22
+
+- Added the optional `TurnstileToken` field to `SignInRequest`, sent as `turnstileToken`. The API checks it for the EMAIL signin method, and each token works for one request.
+- Added the optional `TurnstileToken` field to `TurnkeyOtpInitRequest`, sent as `turnstileToken`.
+
 ## v0.3.2, 2026-12-18
 
 - Added the Turnkey email OTP endpoints `POST /turnkey/otp/init`, `POST /turnkey/otp/verify` and `POST /turnkey/otp/login`.

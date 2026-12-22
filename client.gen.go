@@ -1207,6 +1207,10 @@ type SignInRequest struct {
 	// TargetPublicKey Target public key for authentication (required for EMAIL and SOCIAL signin methods)
 	TargetPublicKey *string `json:"targetPublicKey,omitempty"`
 
+	// TurnstileToken Cloudflare Turnstile token, checked for the EMAIL signin method. Each token can be used for
+	// one request.
+	TurnstileToken *string `json:"turnstileToken,omitempty"`
+
 	// UserEmail User's email address (required for EMAIL signin method)
 	UserEmail *string `json:"userEmail,omitempty"`
 }
@@ -1388,6 +1392,9 @@ type TurnkeyClientSignatureScheme string
 
 // TurnkeyOtpInitRequest defines model for TurnkeyOtpInitRequest.
 type TurnkeyOtpInitRequest struct {
+	// TurnstileToken Cloudflare Turnstile token. Each token can be used for one request.
+	TurnstileToken *string `json:"turnstileToken,omitempty"`
+
 	// UserEmail User's email address to send the OTP code to
 	UserEmail string `json:"userEmail"`
 }
